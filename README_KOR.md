@@ -129,11 +129,11 @@ zotero_link: zotero://select/items/0_XXXXXXXX
 
 **Q. API 호출 요금이 발생하나요?**  
 네, 하지만 비용이 극도로 저렴합니다. 일반적인 **30페이지 분량의 학술 논문 (~25,000 토큰)** 기준, 각 제공사별 엔트리(최저가) 모델의 1회 요약 예상 비용은 다음과 같습니다.
-*   **Google Gemini** (Gemini 2.0/2.5/3.5/3.6 Flash): **무료** (Google AI Studio Free Tier 활용 시) 또는 **약 4원** ($0.003)
-*   **DeepSeek** (DeepSeek-V3): **약 5원** ($0.0037)
-*   **OpenAI** (gpt-4o-mini): **약 6원** ($0.004)
-*   **Anthropic Claude** (Claude 3.5/4.5 Haiku): **약 30원** ($0.02)
-*(2026년 기준. Claude 4.6 Sonnet 이나 GPT-4o 같은 고성능 플래그십 모델은 1회당 약 90원~110원 수준입니다.)*
+*   **Google Gemini** (`gemini-3.5-flash-lite` / `gemini-4-hydrogen`): **무료** (Google AI Studio Free Tier 활용 시) 또는 **약 4~15원** ($0.003–$0.01)
+*   **DeepSeek** (`deepseek-flash`): **약 5원** ($0.004)
+*   **OpenAI** (`gpt-6-luna`): **약 6원** ($0.004)
+*   **Anthropic Claude** (`claude-haiku-5-5`): **약 10~20원** ($0.005–$0.015)
+*(2026년 하반기 기준. `claude-opus-5-5`, `gpt-6.2-astra`, `gemini-4-carbon` 같은 고성능 플래그십 모델은 모델 등급에 따라 비용이 더 높습니다.)*
 
 **Q. 입력한 API Key가 외부로 유출될 위험이 있나요?**  
 아니요. 모든 API Key는 외부 서버로 절대 전송되지 않으며, 사용자 PC 내부의 로컬 `.env` 파일(macOS의 경우 `~/.zoa/.env`)에만 안전하게 저장됩니다. 안심하고 사용하셔도 됩니다.
@@ -148,6 +148,11 @@ zotero_link: zotero://select/items/0_XXXXXXXX
 ---
 
 ## 주요 업데이트 내역 (Major Updates)
+
+- **v1.0.4 (2026-11 업데이트): 최신 2026-11 API 모델 라인업, 순수 파이썬 Gemini REST 클라이언트 및 안정성 개선**:
+  - **최신 2026-11 AI 모델 라인업 반영**: Google Gemini(`gemini-4-carbon`, `gemini-4-neon`, `gemini-4-argon`, `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`), Anthropic Claude(`claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` 등), OpenAI(`gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` 등), DeepSeek(`deepseek-v4-pro`, `deepseek-flash`) 최신화 및 구형/deprecated 모델 자동 매핑 추가.
+  - **순수 파이썬 Gemini Interactions API v1 REST 클라이언트**: deprecated된 `google-generativeai` SDK를 제거하고 표준 라이브러리(`urllib.request`) 기반의 Gemini Interactions API v1 클라이언트로 전환하여 모든 AI 제공사 무의존성 REST 통합 완료.
+  - **버그 및 불일치 전면 수정**: `merge` 중복 처리 모드 구현, `CUSTOM_PROMPT` 토글 정확 반영, Zotero SQLite 날짜 파싱(`USE_RECENT`) 및 URI 경로 이스케이프 개선, Zotero 첨부 PDF 직접 조회 후 파일명 매칭 폴백, `#Keyword` 해시태그 위키링크 손상 방지, 백그라운드 스레드 UI 호출 안전화 및 AI 실패 시 노트 덮어쓰기 방지.
 
 - **v1.0.4: UI/UX 대폭 개선, 실시간 진행 정보 카드 및 Zotero 동기화 가이드 강화 (2026-09-23)**:
   - **헤더 구성 요약 뱃지 바**: 현재 선택된 AI 제공자, 모델명, Zotero 노트 동기화 활성화 여부를 상단 헤더에서 한눈에 직관적으로 확인할 수 있는 뱃지 UI 추가.

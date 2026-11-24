@@ -113,12 +113,12 @@ No. Point the PDF Folder to Zotero's default `storage` folder. ZOA scans recursi
 Leave the field blank in the Setup Wizard. ZOA auto-detects `zotero.sqlite` if Zotero is installed in its default location.
 
 **Q. Will I be charged for API usage?**  
-Yes, but it is extremely cheap. For a standard **30-page academic paper (~25,000 tokens)**, the estimated cost per summary using each provider's lowest (entry-level) model is:
-*   **Google Gemini** (Gemini 2.0/2.5/3.5/3.6 Flash): **Free** (via Google AI Studio Free Tier) or **~$0.003** (~4 KRW)
-*   **DeepSeek** (DeepSeek-V3): **~$0.004** (~5 KRW)
-*   **OpenAI** (gpt-4o-mini): **~$0.004** (~6 KRW)
-*   **Anthropic Claude** (Claude 3.5/4.5 Haiku): **~$0.02** (~30 KRW)
-*(Calculated as of 2026. Higher-end models like Claude 4.6 Sonnet or GPT-4o cost about $0.07 to $0.09 per summary).*
+Yes, but it is extremely cheap. For a standard **30-page academic paper (~25,000 tokens)**, the estimated cost per summary using each provider's entry-level model is:
+*   **Google Gemini** (`gemini-3.5-flash-lite` / `gemini-4-hydrogen`): **Free** (via Google AI Studio Free Tier) or **~$0.003–$0.01**
+*   **DeepSeek** (`deepseek-flash`): **~$0.004** (~5 KRW)
+*   **OpenAI** (`gpt-6-luna`): **~$0.004** (~6 KRW)
+*   **Anthropic Claude** (`claude-haiku-5-5`): **~$0.005–$0.015** (~10–20 KRW)
+*(Calculated as of late 2026. Higher-end flagship models like `claude-opus-5-5`, `gpt-6.2-astra`, or `gemini-4-carbon` cost proportionally more per summary).*
 
 **Q. Are my API keys secure?**  
 Yes. All API keys are stored strictly in your local `.env` file (or `~/.zoa/.env` on macOS) on your own machine. They are never transmitted or leaked to any third-party servers.
@@ -133,6 +133,11 @@ Please include a screenshot and the contents of the **Execution Log** panel.
 ---
 
 ## Major Updates
+
+- **v1.0.4 (2026-11 Update): Latest 2026-11 Models, Pure-Python Gemini REST Client & Reliability Fixes**:
+  - **Latest 2026-11 AI Model Lineups**: Updated `PROVIDER_MODELS` across Google Gemini (`gemini-4-carbon`, `gemini-4-neon`, `gemini-4-argon`, `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`), Anthropic Claude (`claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, etc.), OpenAI (`gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`, etc.), and DeepSeek (`deepseek-v4-pro`, `deepseek-flash`), with automatic migration for deprecated model IDs.
+  - **Zero-SDK Gemini Interactions API v1 Client**: Replaced deprecated `google-generativeai` SDK with a pure-Python `urllib.request` client calling Gemini Interactions API v1 (no external AI SDKs required).
+  - **Bug & Consistency Fixes**: Implemented `merge` duplicate mode, respected the `CUSTOM_PROMPT` toggle, fixed Zotero SQLite date parsing (`USE_RECENT`) & URI path escaping, added exact Zotero attachment PDF lookup before filename fallback, prevented `#Keyword` hashtag corruption during wikilinking, guarded UI updates from background threads, and kept AI failures from overwriting notes.
 
 - **v1.0.4: UI/UX Enhancement, Real-Time Progress Card & Zotero Sync Guidance (2026-09-23)**:
   - **Active Configuration Status Badges**: Added intuitive status badge bar in the top header displaying the active AI provider, model, and Zotero sync status at a glance.

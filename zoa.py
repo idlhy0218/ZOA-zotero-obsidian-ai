@@ -9,7 +9,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import threading, os, re, time, unicodedata, sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -74,6 +74,9 @@ def apply_window_icon(window):
 # ─────────────────────────────────────────────
 # Config / .env
 # ─────────────────────────────────────────────
+DEFAULT_MODEL = "gemini-4-hydrogen"
+
+
 def load_config():
     config = {
         'GEMINI_KEY': '',
@@ -84,7 +87,7 @@ def load_config():
         'PDF_PATH': '',
         'OBS_PATH': '',
         'ZOTERO_DB': '',
-        'MODEL_NAME': 'gemini-3.5-flash',
+        'MODEL_NAME': DEFAULT_MODEL,
         'FILENAME_FMT': 'default',
         'PDF_MAX_PAGES': '30',
         'SKIP_EMPTY_ABS': 'False',
@@ -127,7 +130,7 @@ def save_config(cfg: dict):
             f"PDF_PATH={cfg.get('PDF_PATH', '')}",
             f"OBS_PATH={cfg.get('OBS_PATH', '')}",
             f"ZOTERO_DB={cfg.get('ZOTERO_DB', '')}",
-            f"MODEL_NAME={cfg.get('MODEL_NAME', 'gemini-3.5-flash')}",
+            f"MODEL_NAME={cfg.get('MODEL_NAME', DEFAULT_MODEL)}",
             f"FILENAME_FMT={cfg.get('FILENAME_FMT', 'default')}",
             f"PDF_MAX_PAGES={cfg.get('PDF_MAX_PAGES', '30')}",
             f"SKIP_EMPTY_ABS={cfg.get('SKIP_EMPTY_ABS', 'False')}",
@@ -146,7 +149,10 @@ def save_config(cfg: dict):
         with open(env_path, 'w', encoding='utf-8') as f:
             f.write('\n'.join(lines) + '\n')
     except Exception as e:
-        messagebox.showerror("Error", f"Failed to save configuration: {e}")
+        if threading.current_thread() is threading.main_thread():
+            messagebox.showerror("Error", f"Failed to save configuration: {e}")
+        else:
+            print(f"[ZOA] Failed to save configuration: {e}", file=sys.stderr)
 
 def config_is_complete(cfg: dict) -> bool:
     """Return True only if at least one API key is present."""
@@ -166,61 +172,86 @@ API_PROVIDER    = CONFIG.get('API_PROVIDER', 'gemini')
 PDF_PATH        = CONFIG.get('PDF_PATH', '')
 OBS_PATH        = CONFIG.get('OBS_PATH', '')
 ZOTERO_DB       = CONFIG.get('ZOTERO_DB', '')
-MODEL_NAME      = CONFIG.get('MODEL_NAME', 'gemini-3.5-flash')
+MODEL_NAME      = CONFIG.get('MODEL_NAME', DEFAULT_MODEL)
 ADD_ZOTERO_NOTE = CONFIG.get('ADD_ZOTERO_NOTE', 'False')
 ZOTERO_API_KEY  = CONFIG.get('ZOTERO_API_KEY', '')
 ZOTERO_USER_ID  = CONFIG.get('ZOTERO_USER_ID', '')
 
 # Check Available Model here:
-# Gemini - https://ai.google.dev/gemini-api/docs/models
-# Cluade - https://platform.claude.com/docs/en/about-claude/pricing
-# OpenAI - https://developers.openai.com/api/docs/models/all
+# Gemini   - https://ai.google.dev/gemini-api/docs/models
+# Claude   - https://platform.claude.com/docs/en/about-claude/models/overview
+# OpenAI   - https://developers.openai.com/api/docs/models
 # DeepSeek - https://api-docs.deepseek.com/quick_start/pricing
 
 PROVIDER_MODELS = {
-        "Google Gemini": [
-            "gemini-3.8-flash",
-            "gemini-3.7-flash",
-            "gemini-3.6-flash",
-            "gemini-3.5-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-pro-preview",
-            "gemini-3.1-flash-live-preview",
-            "gemini-3.1-flash-image",
-            "gemini-3-pro-image",
-            "gemini-2.5-pro",
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite"
-        ],
-        "Anthropic Claude": [
-            "claude-opus-5-5",
-            "claude-fable-5-1",
-            "claude-fable-5",
-            "claude-sonnet-5",
-            "claude-sonnet-4-6",
-            "claude-haiku-4-5-20251001"
-        ],
-        "OpenAI": [
-            "gpt-6-astra",
-            "gpt-6-sol",
-            "gpt-6-luna",
-            "gpt-5.6-sol",
-            "gpt-5.6-terra",
-            "gpt-5.6-luna",
-            "gpt-5.5",
-            "gpt-5.4",
-            "gpt-5.4-mini",
-            "gpt-4.5",
-            "o4-mini",
-            "o3",
-            "o3-pro"
-        ],
-        "DeepSeek": [
-            "deepseek-v4-pro",
-            "deepseek-flash",
-            "deepseek-v4-flash"
-        ]
+    "Google Gemini": [
+        "gemini-4-carbon",
+        "gemini-4-neon",
+        "gemini-4-argon",
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+    ],
+    "Anthropic Claude": [
+        "claude-fable-5-2",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+        "claude-fable-5-1",
+        "claude-sonnet-5",
+        "claude-sonnet-4-6",
+        "claude-haiku-4-5-20251001",
+    ],
+    "OpenAI": [
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+        "gpt-6.1-terra",
+        "gpt-6-luna",
+        "gpt-6-astra",
+        "gpt-6-sol",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-5.6-luna",
+    ],
+    "DeepSeek": [
+        "deepseek-v4-pro",
+        "deepseek-flash",
+    ],
 }
+
+PROVIDER_DEFAULT_MODELS = {
+    "Google Gemini": "gemini-4-hydrogen",
+    "Anthropic Claude": "claude-sonnet-5-5",
+    "OpenAI": "gpt-6.2-sol",
+    "DeepSeek": "deepseek-flash",
+}
+
+DEPRECATED_MODEL_MIGRATION = {
+    "gemini-2.5-pro": "gemini-4-argon",
+    "gemini-2.5-flash": "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite": "gemini-3.5-flash-lite",
+    "gemini-3.7-flash": "gemini-3.8-flash",
+    "gemini-3.5-flash": "gemini-4-hydrogen",
+    "gemini-3.1-flash-image": "gemini-4-hydrogen",
+    "gemini-3-pro-image": "gemini-4-hydrogen",
+    "gemini-3.1-flash-live-preview": "gemini-4-hydrogen",
+    "claude-fable-5": "claude-fable-5-2",
+    "deepseek-v4-flash": "deepseek-flash",
+}
+
+
+def resolve_model_name(model_name: str) -> tuple[str, Optional[str]]:
+    """Map deprecated or non-text model IDs to their active replacement."""
+    cleaned = (model_name or "").strip()
+    if not cleaned:
+        return DEFAULT_MODEL, f"Empty model name; using default '{DEFAULT_MODEL}'."
+    replacement = DEPRECATED_MODEL_MIGRATION.get(cleaned)
+    if replacement:
+        return replacement, f"Deprecated model '{cleaned}' automatically mapped to '{replacement}'."
+    return cleaned, None
+
 
 PROVIDER_KEYS = {
     "Google Gemini": "GEMINI_KEY",
@@ -243,13 +274,94 @@ def check_and_import():
 # ─────────────────────────────────────────────
 # REST API Client Helpers (Pure Python)
 # ─────────────────────────────────────────────
+def _format_http_error(e) -> str:
+    """Decode and format an urllib HTTPError into a concise diagnostic string."""
+    try:
+        body = e.read().decode("utf-8", errors="replace").strip()
+    except Exception:
+        body = str(e)
+    return f"HTTP {e.code}: {body[:300]}"
+
+
+def call_gemini_api(api_key: str, model: str, prompt: str) -> str:
+    """Call Google Gemini Interactions API v1 via pure-Python standard library REST."""
+    import urllib.request
+    import urllib.error
+    import json
+
+    url = "https://generativelanguage.googleapis.com/v1/interactions"
+    headers = {
+        "x-goog-api-key": (api_key or "").strip(),
+        "Content-Type": "application/json",
+    }
+    data = {
+        "model": model,
+        "input": prompt,
+        "store": False,
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(data).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as response:
+            res_data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_format_http_error(e)) from e
+
+    if res_data.get("errors"):
+        err_msgs = "; ".join(
+            err.get("message") or str(err)
+            for err in res_data["errors"]
+            if isinstance(err, dict)
+        ) or str(res_data["errors"])
+        raise RuntimeError(err_msgs)
+
+    steps = res_data.get("steps") or []
+    trailing_outputs = []
+    for step in reversed(steps):
+        if isinstance(step, dict) and step.get("type") == "model_output":
+            trailing_outputs.append(step)
+        elif trailing_outputs:
+            break
+    trailing_outputs.reverse()
+
+    def _extract_step_texts(step_list):
+        collected = []
+        for step in step_list:
+            if not isinstance(step, dict) or step.get("type") != "model_output":
+                continue
+            for part in step.get("content") or []:
+                if isinstance(part, dict) and part.get("type") == "text" and part.get("text"):
+                    collected.append(part["text"])
+        return collected
+
+    texts = _extract_step_texts(trailing_outputs)
+    if not texts and steps:
+        texts = _extract_step_texts(steps)
+
+    if not texts:
+        for item in res_data.get("outputs") or []:
+            if isinstance(item, dict) and item.get("text"):
+                if item.get("type", "text") == "text":
+                    texts.append(item["text"])
+
+    joined = "\n".join(texts).strip()
+    if joined:
+        return joined
+    raise ValueError(f"Unexpected Gemini response payload: {res_data}")
+
+
 def call_claude_api(api_key, model, prompt):
     import urllib.request
+    import urllib.error
     import json
-    
+
     url = "https://api.anthropic.com/v1/messages"
     headers = {
-        "x-api-key": api_key,
+        "x-api-key": (api_key or "").strip(),
         "anthropic-version": "2023-06-01",
         "content-type": "application/json"
     }
@@ -266,18 +378,29 @@ def call_claude_api(api_key, model, prompt):
         headers=headers,
         method="POST"
     )
-    with urllib.request.urlopen(req, timeout=60) as response:
-        res_data = json.loads(response.read().decode("utf-8"))
-        if "content" in res_data and len(res_data["content"]) > 0:
-            return res_data["content"][0]["text"]
-        raise ValueError(f"Unexpected response payload: {res_data}")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as response:
+            res_data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_format_http_error(e)) from e
+
+    blocks = [
+        b["text"]
+        for b in res_data.get("content", [])
+        if isinstance(b, dict) and b.get("type") == "text" and b.get("text")
+    ]
+    if blocks:
+        return "\n".join(blocks).strip()
+    raise ValueError(f"Unexpected response payload: {res_data}")
+
 
 def call_openai_compatible_api(url, api_key, model, prompt):
     import urllib.request
+    import urllib.error
     import json
-    
+
     headers = {
-        "Authorization": f"Bearer {api_key}",
+        "Authorization": f"Bearer {(api_key or '').strip()}",
         "Content-Type": "application/json"
     }
     data = {
@@ -292,22 +415,32 @@ def call_openai_compatible_api(url, api_key, model, prompt):
         headers=headers,
         method="POST"
     )
-    with urllib.request.urlopen(req, timeout=60) as response:
-        res_data = json.loads(response.read().decode("utf-8"))
-        if "choices" in res_data and len(res_data["choices"]) > 0:
-            return res_data["choices"][0]["message"]["content"]
-        raise ValueError(f"Unexpected response payload: {res_data}")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as response:
+            res_data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_format_http_error(e)) from e
+
+    choices = res_data.get("choices") or []
+    if choices and isinstance(choices[0], dict):
+        content = choices[0].get("message", {}).get("content")
+        if isinstance(content, str) and content.strip():
+            return content.strip()
+    raise ValueError(f"Unexpected response payload: {res_data}")
 
 # ─────────────────────────────────────────────
 # Zotero Web API Client Helpers & Formatters
 # ─────────────────────────────────────────────
-_CACHED_ZOTERO_USER_ID: Optional[str] = None
+_CACHED_ZOTERO_USER_IDS: dict[str, str] = {}
+
 
 def get_zotero_user_id(api_key: str) -> Optional[str]:
     """Fetch the numeric userID associated with the Zotero API key."""
-    global _CACHED_ZOTERO_USER_ID
-    if _CACHED_ZOTERO_USER_ID:
-        return _CACHED_ZOTERO_USER_ID
+    cleaned_key = (api_key or "").strip()
+    if not cleaned_key:
+        return None
+    if cleaned_key in _CACHED_ZOTERO_USER_IDS:
+        return _CACHED_ZOTERO_USER_IDS[cleaned_key]
 
     import urllib.request
     import json
@@ -315,7 +448,7 @@ def get_zotero_user_id(api_key: str) -> Optional[str]:
     req = urllib.request.Request(
         url,
         headers={
-            "Zotero-API-Key": api_key.strip(),
+            "Zotero-API-Key": cleaned_key,
             "Zotero-API-Version": "3"
         }
     )
@@ -324,7 +457,7 @@ def get_zotero_user_id(api_key: str) -> Optional[str]:
             data = json.loads(resp.read().decode('utf-8'))
             uid = str(data.get("userID", "")).strip()
             if uid:
-                _CACHED_ZOTERO_USER_ID = uid
+                _CACHED_ZOTERO_USER_IDS[cleaned_key] = uid
                 return uid
     except Exception:
         pass
@@ -385,6 +518,14 @@ def call_zotero_add_note(api_key: str, user_id: str, parent_item_key: str, note_
 def markdown_to_zotero_html(summary_text: str) -> str:
     """Convert markdown summary into clean HTML suitable for Zotero notes."""
     import html
+
+    def _format_inline_html(raw_text: str) -> str:
+        escaped = html.escape(raw_text)
+        escaped = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', escaped)
+        escaped = re.sub(r'(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)', r'<em>\1</em>', escaped)
+        escaped = re.sub(r'`([^`]+?)`', r'<code>\1</code>', escaped)
+        return escaped
+
     lines = summary_text.strip().splitlines()
     html_lines = []
     in_list = False
@@ -401,33 +542,31 @@ def markdown_to_zotero_html(summary_text: str) -> str:
             if in_list:
                 html_lines.append("</ul>")
                 in_list = False
-            title = html.escape(raw_line[4:])
+            title = _format_inline_html(raw_line[4:])
             html_lines.append(f"<h3>{title}</h3>")
         elif raw_line.startswith("## "):
             if in_list:
                 html_lines.append("</ul>")
                 in_list = False
-            title = html.escape(raw_line[3:])
+            title = _format_inline_html(raw_line[3:])
             html_lines.append(f"<h2>{title}</h2>")
         elif raw_line.startswith("# "):
             if in_list:
                 html_lines.append("</ul>")
                 in_list = False
-            title = html.escape(raw_line[2:])
+            title = _format_inline_html(raw_line[2:])
             html_lines.append(f"<h1>{title}</h1>")
         elif raw_line.startswith("- ") or raw_line.startswith("* "):
             if not in_list:
                 html_lines.append("<ul>")
                 in_list = True
-            content = html.escape(raw_line[2:])
-            content = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', content)
+            content = _format_inline_html(raw_line[2:])
             html_lines.append(f"<li>{content}</li>")
         else:
             if in_list:
                 html_lines.append("</ul>")
                 in_list = False
-            content = html.escape(raw_line)
-            content = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', content)
+            content = _format_inline_html(raw_line)
             html_lines.append(f"<p>{content}</p>")
 
     if in_list:
@@ -438,10 +577,22 @@ def markdown_to_zotero_html(summary_text: str) -> str:
 # ─────────────────────────────────────────────
 # Utilities
 # ─────────────────────────────────────────────
-def clean_filename(text):
-    if not text: return "No_Title"
+def clean_filename(text, max_stem_len=180):
+    if not text:
+        return "No_Title"
     text = unicodedata.normalize('NFC', text)
-    return re.sub(r'[\\/*?:"<>|]', "", text).strip()
+    text = re.sub(r'[\r\n\t]+', ' ', text)
+    text = re.sub(r'[\\/*?:"<>|\x00-\x1f]', '', text)
+    text = re.sub(r'\s+', ' ', text).strip()
+
+    has_md = text.lower().endswith('.md')
+    stem = text[:-3] if has_md else text
+    stem = stem.rstrip('. ').strip()
+    if max_stem_len and len(stem) > max_stem_len:
+        stem = stem[:max_stem_len].rstrip('. ').strip()
+    if not stem:
+        stem = "No_Title"
+    return f"{stem}.md" if has_md else stem
 
 def normalize_str(text):
     if not text: return ""
@@ -498,7 +649,7 @@ def get_zotero_db():
     db_path = ZOTERO_DB or str(Path.home() / 'Zotero' / 'zotero.sqlite')
     if not os.path.exists(db_path):
         raise FileNotFoundError(f"zotero.sqlite not found: {db_path}")
-    uri = f"file:{db_path}?immutable=1"
+    uri = Path(db_path).resolve().as_uri() + "?immutable=1"
     return sqlite3.connect(uri, uri=True)
 
 def sqlite_get_collections(db):
@@ -507,46 +658,147 @@ def sqlite_get_collections(db):
     )
     return [{'id': r[0], 'key': r[1], 'name': r[2], 'parent': r[3]} for r in cur.fetchall()]
 
+def sqlite_get_collection_tree_ids(db, root_id: int) -> list[int]:
+    """Return root_id and all descendant collectionIDs with cycle protection."""
+    cols = sqlite_get_collections(db)
+    children_map: dict[Optional[int], list[int]] = {}
+    for c in cols:
+        children_map.setdefault(c['parent'], []).append(c['id'])
+
+    ids: list[int] = []
+    visited: set[int] = set()
+
+    def _collect(cid: int):
+        if cid in visited:
+            return
+        visited.add(cid)
+        ids.append(cid)
+        for child_id in children_map.get(cid, []):
+            _collect(child_id)
+
+    _collect(root_id)
+    return ids
+
 def sqlite_get_collection_ids(db, root_name):
     cols = sqlite_get_collections(db)
-    root = next((c for c in cols if c['name'] == root_name), None)
-    if not root: return []
-    ids = [root['id']]
+    roots = [c for c in cols if c['name'] == root_name]
+    if not roots:
+        return []
+    ids: list[int] = []
+    visited: set[int] = set()
+
     def find(pid):
         for c in cols:
-            if c['parent'] == pid:
-                ids.append(c['id']); find(c['id'])
-    find(root['id'])
+            if c['parent'] == pid and c['id'] not in visited:
+                visited.add(c['id'])
+                ids.append(c['id'])
+                find(c['id'])
+
+    for root in roots:
+        if root['id'] not in visited:
+            visited.add(root['id'])
+            ids.append(root['id'])
+            find(root['id'])
     return ids
+
+def sqlite_get_collection_entries(db) -> list[dict]:
+    """Return collections with IDs and disambiguated display labels for duplicate names."""
+    cols = sqlite_get_collections(db)
+    by_id = {c['id']: c for c in cols}
+    name_counts: dict[str, int] = {}
+    for c in cols:
+        name_counts[c['name']] = name_counts.get(c['name'], 0) + 1
+
+    entries = []
+    for c in cols:
+        if name_counts.get(c['name'], 0) > 1:
+            parts = [c['name']]
+            cur_parent = c['parent']
+            visited = {c['id']}
+            while cur_parent is not None and cur_parent in by_id and cur_parent not in visited:
+                visited.add(cur_parent)
+                parent_col = by_id[cur_parent]
+                parts.append(parent_col['name'])
+                cur_parent = parent_col['parent']
+            display = " / ".join(reversed(parts))
+        else:
+            display = c['name']
+        entries.append({'id': c['id'], 'name': c['name'], 'display': display})
+
+    entries.sort(key=lambda e: e['display'].lower())
+    return entries
 
 def sqlite_get_items(db, col_ids=None, limit=500):
     base_types = "('journalArticle','conferencePaper','preprint','report','thesis')"
-    if col_ids:
-        placeholders = ",".join("?" * len(col_ids))
-        query = f"""
-            SELECT DISTINCT i.itemID, i.key, i.dateAdded
-            FROM items i
-            JOIN collectionItems ci ON i.itemID = ci.itemID
-            JOIN itemTypes it ON i.itemTypeID = it.itemTypeID
-            WHERE ci.collectionID IN ({placeholders})
-              AND it.typeName IN {base_types}
-              AND i.itemID NOT IN (SELECT itemID FROM deletedItems)
-            ORDER BY i.dateAdded DESC
-            LIMIT ?
-        """
-        rows = db.execute(query, col_ids + [limit]).fetchall()
-    else:
-        query = f"""
-            SELECT DISTINCT i.itemID, i.key, i.dateAdded
-            FROM items i
-            JOIN itemTypes it ON i.itemTypeID = it.itemTypeID
-            WHERE it.typeName IN {base_types}
-              AND i.itemID NOT IN (SELECT itemID FROM deletedItems)
-            ORDER BY i.dateAdded DESC
-            LIMIT ?
-        """
-        rows = db.execute(query, [limit]).fetchall()
-    return [{'itemID': r[0], 'key': r[1], 'dateAdded': r[2]} for r in rows]
+    for date_col in ("i.dateModified", "i.dateAdded"):
+        try:
+            if col_ids:
+                placeholders = ",".join("?" * len(col_ids))
+                query = f"""
+                    SELECT DISTINCT i.itemID, i.key, i.dateAdded, {date_col}
+                    FROM items i
+                    JOIN collectionItems ci ON i.itemID = ci.itemID
+                    JOIN itemTypes it ON i.itemTypeID = it.itemTypeID
+                    WHERE ci.collectionID IN ({placeholders})
+                      AND it.typeName IN {base_types}
+                      AND i.itemID NOT IN (SELECT itemID FROM deletedItems)
+                    ORDER BY i.dateAdded DESC
+                    LIMIT ?
+                """
+                rows = db.execute(query, list(col_ids) + [limit]).fetchall()
+            else:
+                query = f"""
+                    SELECT DISTINCT i.itemID, i.key, i.dateAdded, {date_col}
+                    FROM items i
+                    JOIN itemTypes it ON i.itemTypeID = it.itemTypeID
+                    WHERE it.typeName IN {base_types}
+                      AND i.itemID NOT IN (SELECT itemID FROM deletedItems)
+                    ORDER BY i.dateAdded DESC
+                    LIMIT ?
+                """
+                rows = db.execute(query, [limit]).fetchall()
+            return [
+                {'itemID': r[0], 'key': r[1], 'dateAdded': r[2], 'dateModified': r[3]}
+                for r in rows
+            ]
+        except Exception:
+            if date_col == "i.dateAdded":
+                raise
+    return []
+
+def sqlite_get_attachment_pdf(db, item_id: int, pdf_root_path: str = "") -> Optional[str]:
+    """Resolve an attached PDF file path directly from Zotero's itemAttachments table."""
+    try:
+        rows = db.execute("""
+            SELECT i.key, ia.path, ia.contentType
+            FROM itemAttachments ia
+            JOIN items i ON ia.itemID = i.itemID
+            WHERE ia.parentItemID = ?
+              AND ia.itemID NOT IN (SELECT itemID FROM deletedItems)
+              AND (ia.contentType = 'application/pdf' OR LOWER(COALESCE(ia.path, '')) LIKE '%.pdf')
+            ORDER BY ia.itemID
+        """, [item_id]).fetchall()
+
+        db_storage = Path(ZOTERO_DB or str(Path.home() / 'Zotero' / 'zotero.sqlite')).parent / 'storage'
+        for att_key, att_path, _ in rows:
+            if not att_path:
+                continue
+            if att_path.startswith("storage:"):
+                rel_file = att_path[len("storage:"):].lstrip("/\\")
+                if not rel_file:
+                    continue
+                candidates = []
+                if pdf_root_path:
+                    candidates.append(os.path.join(pdf_root_path, att_key, rel_file))
+                candidates.append(str(db_storage / att_key / rel_file))
+                for cand in candidates:
+                    if os.path.isfile(cand):
+                        return cand
+            elif os.path.isfile(att_path):
+                return att_path
+    except Exception:
+        return None
+    return None
 
 def sqlite_get_item_data(db, item_id):
     cur = db.execute("""
@@ -620,7 +872,7 @@ def extract_keywords_from_summary(summary_text):
 def apply_wikilinks_to_summary(summary_text, keywords):
     for kw in keywords:
         pattern = re.compile(
-            r'(?<!\[\[)(?<!\w)' + re.escape(kw) + r'(?!\w)(?!\]\])', re.IGNORECASE)
+            r'(?<!\[\[)(?<!#)(?<!\w)' + re.escape(kw) + r'(?!\w)(?!\]\])', re.IGNORECASE)
         summary_text = pattern.sub(f'[[{kw}]]', summary_text, count=2)
     return summary_text
 
@@ -713,7 +965,9 @@ def load_prompt_template() -> str:
     if path.exists():
         try:
             with open(path, 'r', encoding='utf-8') as f:
-                return f.read()
+                content = f.read()
+                if content.strip():
+                    return content
         except:
             pass
     return DEFAULT_PROMPT_TEMPLATE
@@ -768,7 +1022,7 @@ class ModernButton(tk.Label):
             # Subtle flash click effect
             orig_bg = self.cget("bg")
             self.config(bg=self.active_bg)
-            self.after(80, lambda: self.config(bg=orig_bg))
+            self.after(80, lambda: self.winfo_exists() and self.config(bg=orig_bg))
             self.command()
             
     def _on_enter(self, event=None):
@@ -1159,9 +1413,12 @@ class CollectionPicker(tk.Frame):
     def __init__(self, parent, **kw):
         super().__init__(parent, bg=BG_CARD, **kw)
         self._all_names  = []
+        self._entries    = []
+        self._entry_by_key = {}
         self._filtered   = []
         self._checked    = set()
         self._row_frames = []
+        self._is_disabled = False
         self._build()
 
     def _build(self):
@@ -1175,16 +1432,16 @@ class CollectionPicker(tk.Frame):
 
         self._search_var = tk.StringVar()
         self._search_var.trace_add("write", self._on_search)
-        search_entry = tk.Entry(search_wrap, textvariable=self._search_var,
-                                bg=BG_INPUT, fg=FG, relief="flat",
-                                font=FONT_ENTRY, insertbackground=FG,
-                                highlightthickness=0)
-        search_entry.pack(side="left", fill="x", expand=True, ipady=7)
+        self._search_entry = tk.Entry(search_wrap, textvariable=self._search_var,
+                                      bg=BG_INPUT, fg=FG, relief="flat",
+                                      font=FONT_ENTRY, insertbackground=FG,
+                                      highlightthickness=0)
+        self._search_entry.pack(side="left", fill="x", expand=True, ipady=7)
 
         self._clear_btn = tk.Label(search_wrap, text="✕", font=("Segoe UI", 10),
                                    bg=BG_INPUT, fg=FG_DIM, cursor="hand2", padx=10)
         self._clear_btn.pack(side="right")
-        self._clear_btn.bind("<Button-1>", lambda e: self._search_var.set(""))
+        self._clear_btn.bind("<Button-1>", lambda e: None if self._is_disabled else self._search_var.set(""))
 
         # ── List area
         list_outer = tk.Frame(self, bg=BG_CARD,
@@ -1280,17 +1537,34 @@ class CollectionPicker(tk.Frame):
         self._canvas.yview_moveto(step)
         self.after(12, self._animate_scroll)
 
-
     def _on_search(self, *_):
-        if not self._all_names: return
+        if not self._entries:
+            return
         q = self._search_var.get().strip().lower()
-        self._filtered = [n for n in self._all_names if q in n.lower()] if q else list(self._all_names)
+        self._filtered = (
+            [entry for entry in self._entries if q in entry['display'].lower()]
+            if q else list(self._entries)
+        )
         self._render_rows()
         self._canvas.yview_moveto(0)
 
-    def load(self, names):
-        self._all_names = list(names)
-        self._filtered  = list(names)
+    def load(self, items):
+        self._entries = []
+        self._entry_by_key = {}
+        for item in items:
+            if isinstance(item, dict):
+                cid = item.get('id')
+                display = item.get('display') or item.get('name', '')
+                key = cid if cid is not None else display
+                entry = {'key': key, 'id': cid, 'display': display}
+            else:
+                display = str(item)
+                entry = {'key': display, 'id': None, 'display': display}
+            self._entries.append(entry)
+            self._entry_by_key[entry['key']] = entry
+
+        self._all_names = [e['display'] for e in self._entries]
+        self._filtered  = list(self._entries)
         self._checked   = set()
         self._search_var.set("")
         self._render_rows()
@@ -1301,32 +1575,34 @@ class CollectionPicker(tk.Frame):
             w.destroy()
         self._row_frames = []
 
-        for name in self._filtered:
-            checked = name in self._checked
+        for entry in self._filtered:
+            key = entry['key']
+            name = entry['display']
+            checked = key in self._checked
             row = tk.Frame(self._inner,
                            bg=BG_SEL if checked else BG_CARD,
                            cursor="hand2")
             row.pack(fill="x")
 
-            def _enter(e, r=row, n=name):
-                if n not in self._checked:
+            def _enter(e, r=row, k=key):
+                if k not in self._checked:
                     r.config(bg=BG_HOVER)
                     for c in r.winfo_children(): c.config(bg=BG_HOVER)
-            def _leave(e, r=row, n=name):
-                col = BG_SEL if n in self._checked else BG_CARD
+            def _leave(e, r=row, k=key):
+                col = BG_SEL if k in self._checked else BG_CARD
                 r.config(bg=col)
                 for c in r.winfo_children(): c.config(bg=col)
 
             row.bind("<Enter>", _enter)
             row.bind("<Leave>", _leave)
-            row.bind("<Button-1>", lambda e, n=name: self._toggle(n))
+            row.bind("<Button-1>", lambda e, k=key: self._toggle(k))
             row.bind("<MouseWheel>", self._on_mousewheel)
 
             # Left accent bar (3px)
             accent = tk.Frame(row, width=3,
                               bg=ACCENT if checked else BORDER)
             accent.pack(side="left", fill="y")
-            accent.bind("<Button-1>", lambda e, n=name: self._toggle(n))
+            accent.bind("<Button-1>", lambda e, k=key: self._toggle(k))
 
             lbl_fg = BG_CARD if checked else FG
             lbl_bg = BG_SEL  if checked else BG_CARD
@@ -1334,7 +1610,7 @@ class CollectionPicker(tk.Frame):
                            fg=lbl_fg, bg=lbl_bg,
                            anchor="w", pady=8)
             lbl.pack(side="left", fill="both", expand=True)
-            lbl.bind("<Button-1>", lambda e, n=name: self._toggle(n))
+            lbl.bind("<Button-1>", lambda e, k=key: self._toggle(k))
             lbl.bind("<MouseWheel>", self._on_mousewheel)
 
             tk.Frame(self._inner, bg=BORDER, height=1).pack(fill="x")
@@ -1358,9 +1634,13 @@ class CollectionPicker(tk.Frame):
         self._inner.update_idletasks()
         self._canvas.configure(scrollregion=self._canvas.bbox("all"))
 
-    def _toggle(self, name):
-        if name in self._checked: self._checked.discard(name)
-        else: self._checked.add(name)
+    def _toggle(self, key):
+        if getattr(self, '_is_disabled', False):
+            return
+        if key in self._checked:
+            self._checked.discard(key)
+        else:
+            self._checked.add(key)
         self._render_rows()
         self._refresh_tags()
 
@@ -1384,7 +1664,12 @@ class CollectionPicker(tk.Frame):
             self._count_lbl.config(text="")
             return
 
-        for name in sorted(self._checked):
+        sorted_keys = sorted(
+            (k for k in self._checked if k in self._entry_by_key),
+            key=lambda k: self._entry_by_key[k]['display'].lower(),
+        )
+        for key in sorted_keys:
+            name = self._entry_by_key[key]['display']
             tag_f = tk.Frame(self._tags_frame, bg=TAG_BG,
                              bd=1, relief="solid",
                              highlightthickness=0)
@@ -1395,17 +1680,35 @@ class CollectionPicker(tk.Frame):
             x_btn = tk.Label(tag_f, text="×", font=FONT_TAG,
                              fg=FG_DIM, bg=TAG_BG, cursor="hand2", padx=5)
             x_btn.pack(side="left")
-            x_btn.bind("<Button-1>", lambda e, n=name: self._toggle(n))
+            x_btn.bind("<Button-1>", lambda e, k=key: self._toggle(k))
 
-        n = len(self._checked)
+        n = len(sorted_keys)
         self._count_lbl.config(text=f"{n} selected")
 
     def get_selected(self):
-        return list(self._checked)
+        return [
+            self._entry_by_key[k]['display']
+            for k in sorted(
+                (k for k in self._checked if k in self._entry_by_key),
+                key=lambda k: self._entry_by_key[k]['display'].lower(),
+            )
+        ]
+
+    def get_selected_ids(self):
+        return [
+            self._entry_by_key[k]['id']
+            for k in sorted(
+                (k for k in self._checked if k in self._entry_by_key),
+                key=lambda k: self._entry_by_key[k]['display'].lower(),
+            )
+            if self._entry_by_key[k]['id'] is not None
+        ]
 
     def set_disabled(self, disabled):
         self._is_disabled = disabled
         self._canvas.config(state="disabled" if disabled else "normal")
+        if hasattr(self, '_search_entry'):
+            self._search_entry.config(state="disabled" if disabled else "normal")
         self._search_var.set("")
         self._refresh_tags()
 
@@ -1488,6 +1791,18 @@ class SettingsDialog(tk.Toplevel):
         apply_window_icon(self)
         
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+
+        # Snapshot initial state for Cancel rollback
+        self._initial_config = dict(CONFIG)
+        prompt_path = get_app_dir() / 'prompt_template.txt'
+        self._initial_prompt_exists = prompt_path.exists()
+        self._initial_prompt = None
+        if self._initial_prompt_exists:
+            try:
+                with open(prompt_path, 'r', encoding='utf-8') as f:
+                    self._initial_prompt = f.read()
+            except Exception:
+                self._initial_prompt = None
         
         # Mappings
         self.provider_map = {
@@ -1499,8 +1814,9 @@ class SettingsDialog(tk.Toplevel):
         self.provider_reverse_map = {v: k for k, v in self.provider_map.items()}
         
         # Load current configuration values
+        resolved_model, _ = resolve_model_name(CONFIG.get('MODEL_NAME', DEFAULT_MODEL))
         self._provider_var = tk.StringVar(value=self._get_provider_display_name(CONFIG.get('API_PROVIDER', 'gemini')))
-        self._model_var = tk.StringVar(value=CONFIG.get('MODEL_NAME', 'gemini-2.5-flash'))
+        self._model_var = tk.StringVar(value=resolved_model)
         self._custom_prompt_var = tk.BooleanVar(value=CONFIG.get('CUSTOM_PROMPT', 'False') == 'True')
         
         self._limit_var = tk.StringVar(value=CONFIG.get('LIMIT', '500'))
@@ -1523,10 +1839,10 @@ class SettingsDialog(tk.Toplevel):
         
         self._build_ui()
         
-        # Center on screen
+        # Center on screen (clamped to >= 0)
         self.update_idletasks()
-        x = parent.winfo_rootx() + (parent.winfo_width() - 640) // 2
-        y = parent.winfo_rooty() + (parent.winfo_height() - 700) // 2
+        x = max(0, parent.winfo_rootx() + (parent.winfo_width() - 640) // 2)
+        y = max(0, parent.winfo_rooty() + (parent.winfo_height() - 700) // 2)
         self.geometry(f"640x700+{x}+{y}")
         
     def _get_provider_display_name(self, internal_name):
@@ -1605,8 +1921,12 @@ class SettingsDialog(tk.Toplevel):
         ToolTip(info2, "Select the specific LLM model version. Different models vary in performance, speed, and token cost.")
         
         current_provider_name = self._get_provider_display_name(CONFIG.get('API_PROVIDER', 'gemini'))
+        cb_values = list(PROVIDER_MODELS.get(current_provider_name, []))
+        current_model = self._model_var.get()
+        if current_model and current_model not in cb_values:
+            cb_values = [current_model] + cb_values
         self.model_cb = ttk.Combobox(col2, textvariable=self._model_var,
-                                     values=PROVIDER_MODELS.get(current_provider_name, []),
+                                     values=cb_values,
                                      state="readonly", font=FONT_LABEL)
         self.model_cb.pack(fill="x")
         self.model_cb.bind("<<ComboboxSelected>>", lambda e: [self._on_model_changed(e), self._auto_save(e)])
@@ -1689,8 +2009,8 @@ class SettingsDialog(tk.Toplevel):
         thin_divider(c2, pady=(10, 10))
         
         self._wiki_chk = chk_with_tooltip(
-            c2, "Use [[Wikilinks]] for Collections", self._wikilink_var,
-            "Format Zotero collections inside summaries as Obsidian internal wikilinks [[Collection Name]].",
+            c2, "Use Obsidian [[Wikilinks]]", self._wikilink_var,
+            "Auto-convert authors, journal, Zotero tags, and summary keywords into Obsidian [[Wikilinks]].",
             command=self._auto_save
         )
         
@@ -1799,7 +2119,7 @@ class SettingsDialog(tk.Toplevel):
                 "  PDF_PATH       (Zotero PDF storage folder)\n"
                 "  OBS_PATH       (Obsidian vault output folder)\n"
                 "  ZOTERO_DB      (path to Zotero SQLite database)\n"
-                "  MODEL_NAME     (e.g. gemini-3.6-flash, gpt-4o)")
+                "  MODEL_NAME     (e.g. gemini-4-hydrogen, gpt-6.2-sol)")
 
         c6 = card(inner_f)
         c6.pack(fill="x", pady=(0, 15))
@@ -1825,7 +2145,7 @@ class SettingsDialog(tk.Toplevel):
         ftr.pack(fill="x", side="bottom")
         
         make_btn_primary(ftr, "Save Settings", lambda: self._save_settings(show_msg=True)).pack(side="right", padx=(8, 0))
-        make_btn_ghost(ftr, "Cancel", self._on_close).pack(side="right")
+        make_btn_ghost(ftr, "Cancel", self._on_cancel).pack(side="right")
         
         # Initialize dynamic view states
         self._toggle_prompt_editor()
@@ -1841,9 +2161,9 @@ class SettingsDialog(tk.Toplevel):
         models = PROVIDER_MODELS.get(prov_name, [])
         self.model_cb.config(values=models)
         if models:
-            mid_idx = len(models) // 2
-            self.model_cb.set(models[mid_idx])
-            self._model_var.set(models[mid_idx])
+            default_model = PROVIDER_DEFAULT_MODELS.get(prov_name, models[len(models) // 2])
+            self.model_cb.set(default_model)
+            self._model_var.set(default_model)
             
     def _on_model_changed(self, event=None):
         pass
@@ -1908,26 +2228,44 @@ class SettingsDialog(tk.Toplevel):
     def _rerun_wizard(self):
         if messagebox.askyesno("Setup Wizard", "Do you want to rerun the initial setup wizard?", parent=self):
             self.destroy()
-            wizard = SetupWizard(self.app.root)
+            wizard = SetupWizard(self.app.root, is_initial=False)
             self.app.root.wait_window(wizard)
             
-            global CONFIG, GEMINI_KEY, CLAUDE_KEY, OPENAI_KEY, DEEPSEEK_KEY, API_PROVIDER, PDF_PATH, OBS_PATH, ZOTERO_DB, MODEL_NAME
+            global CONFIG, GEMINI_KEY, CLAUDE_KEY, OPENAI_KEY, DEEPSEEK_KEY, API_PROVIDER, PDF_PATH, OBS_PATH, ZOTERO_DB, MODEL_NAME, ADD_ZOTERO_NOTE, ZOTERO_API_KEY, ZOTERO_USER_ID
             CONFIG = load_config()
-            GEMINI_KEY   = CONFIG.get('GEMINI_KEY', '')
-            CLAUDE_KEY   = CONFIG.get('CLAUDE_KEY', '')
-            OPENAI_KEY   = CONFIG.get('OPENAI_KEY', '')
-            DEEPSEEK_KEY = CONFIG.get('DEEPSEEK_KEY', '')
-            API_PROVIDER = CONFIG.get('API_PROVIDER', 'gemini')
-            PDF_PATH     = CONFIG.get('PDF_PATH', '')
-            OBS_PATH     = CONFIG.get('OBS_PATH', '')
-            ZOTERO_DB    = CONFIG.get('ZOTERO_DB', '')
-            MODEL_NAME   = CONFIG.get('MODEL_NAME', 'gemini-3.5-flash')
-            
+            GEMINI_KEY      = CONFIG.get('GEMINI_KEY', '')
+            CLAUDE_KEY      = CONFIG.get('CLAUDE_KEY', '')
+            OPENAI_KEY      = CONFIG.get('OPENAI_KEY', '')
+            DEEPSEEK_KEY    = CONFIG.get('DEEPSEEK_KEY', '')
+            API_PROVIDER    = CONFIG.get('API_PROVIDER', 'gemini')
+            PDF_PATH        = CONFIG.get('PDF_PATH', '')
+            OBS_PATH        = CONFIG.get('OBS_PATH', '')
+            ZOTERO_DB       = CONFIG.get('ZOTERO_DB', '')
+            MODEL_NAME      = CONFIG.get('MODEL_NAME', DEFAULT_MODEL)
+            ADD_ZOTERO_NOTE = CONFIG.get('ADD_ZOTERO_NOTE', 'False')
+            ZOTERO_API_KEY  = CONFIG.get('ZOTERO_API_KEY', '')
+            ZOTERO_USER_ID  = CONFIG.get('ZOTERO_USER_ID', '')
+
+            self.app.pdf_path_var.set(PDF_PATH)
+            self.app.obs_path_var.set(OBS_PATH)
             self.app._check_env()
             self.app._refresh_status_badges()
+            self.app._try_autoload_collections()
             
     def _auto_save(self, event=None):
         self._save_settings(show_msg=False)
+
+    def _sync_globals_from_config(self):
+        global GEMINI_KEY, CLAUDE_KEY, OPENAI_KEY, DEEPSEEK_KEY, API_PROVIDER, MODEL_NAME, ADD_ZOTERO_NOTE, ZOTERO_API_KEY, ZOTERO_USER_ID
+        GEMINI_KEY      = CONFIG.get('GEMINI_KEY', '')
+        CLAUDE_KEY      = CONFIG.get('CLAUDE_KEY', '')
+        OPENAI_KEY      = CONFIG.get('OPENAI_KEY', '')
+        DEEPSEEK_KEY    = CONFIG.get('DEEPSEEK_KEY', '')
+        API_PROVIDER    = CONFIG.get('API_PROVIDER', 'gemini')
+        MODEL_NAME      = CONFIG.get('MODEL_NAME', DEFAULT_MODEL)
+        ADD_ZOTERO_NOTE = CONFIG.get('ADD_ZOTERO_NOTE', 'False')
+        ZOTERO_API_KEY  = CONFIG.get('ZOTERO_API_KEY', '')
+        ZOTERO_USER_ID  = CONFIG.get('ZOTERO_USER_ID', '')
 
     def _save_settings(self, show_msg=True):
         def _val_int(var, name):
@@ -1982,17 +2320,7 @@ class SettingsDialog(tk.Toplevel):
         CONFIG['ZOTERO_USER_ID'] = self._zotero_uid_var.get().strip()
         
         save_config(CONFIG)
-        
-        global GEMINI_KEY, CLAUDE_KEY, OPENAI_KEY, DEEPSEEK_KEY, API_PROVIDER, MODEL_NAME, ADD_ZOTERO_NOTE, ZOTERO_API_KEY, ZOTERO_USER_ID
-        GEMINI_KEY      = CONFIG.get('GEMINI_KEY', '')
-        CLAUDE_KEY      = CONFIG.get('CLAUDE_KEY', '')
-        OPENAI_KEY      = CONFIG.get('OPENAI_KEY', '')
-        DEEPSEEK_KEY    = CONFIG.get('DEEPSEEK_KEY', '')
-        API_PROVIDER    = CONFIG.get('API_PROVIDER', 'gemini')
-        MODEL_NAME      = CONFIG.get('MODEL_NAME', 'gemini-3.5-flash')
-        ADD_ZOTERO_NOTE = CONFIG.get('ADD_ZOTERO_NOTE', 'False')
-        ZOTERO_API_KEY  = CONFIG.get('ZOTERO_API_KEY', '')
-        ZOTERO_USER_ID  = CONFIG.get('ZOTERO_USER_ID', '')
+        self._sync_globals_from_config()
         
         self.app._check_env()
         self.app._refresh_status_badges()
@@ -2001,6 +2329,23 @@ class SettingsDialog(tk.Toplevel):
             self.destroy()
             messagebox.showinfo("Saved", "Preferences have been saved successfully.", parent=self.app.root)
         return True
+
+    def _on_cancel(self):
+        global CONFIG
+        CONFIG = dict(self._initial_config)
+        save_config(CONFIG)
+        prompt_path = get_app_dir() / 'prompt_template.txt'
+        if self._initial_prompt_exists and self._initial_prompt is not None:
+            save_prompt_template(self._initial_prompt)
+        elif not self._initial_prompt_exists and prompt_path.exists():
+            try:
+                prompt_path.unlink()
+            except Exception:
+                pass
+        self._sync_globals_from_config()
+        self.app._refresh_status_badges()
+        self.grab_release()
+        self.destroy()
         
     def _on_close(self):
         self.grab_release()
@@ -2009,8 +2354,8 @@ class SettingsDialog(tk.Toplevel):
     def center_window(self):
         self.update_idletasks()
         w, h = 640, 700
-        x = self.master.winfo_rootx() + (self.master.winfo_width() - w) // 2
-        y = self.master.winfo_rooty() + (self.master.winfo_height() - h) // 2
+        x = max(0, self.master.winfo_rootx() + (self.master.winfo_width() - w) // 2)
+        y = max(0, self.master.winfo_rooty() + (self.master.winfo_height() - h) // 2)
         self.geometry(f"{w}x{h}+{x}+{y}")
         
     def _dialog_scroll(self, event):
@@ -2054,6 +2399,7 @@ class ZOAApp:
         self._try_autoload_collections()
 
     def _build_ui(self):
+        self._apply_combo_style()
         # ── Header
         header = tk.Frame(self.root, bg=BG_CARD,
                           bd=0, highlightthickness=1,
@@ -2356,22 +2702,22 @@ class ZOAApp:
         def _fetch():
             try:
                 db = get_zotero_db()
-                names = sqlite_get_collection_names(db)
+                entries = sqlite_get_collection_entries(db)
                 db.close()
-                self.root.after(0, lambda: self._set_collections(names, silent=silent))
+                self.root.after(0, lambda: self._set_collections(entries, silent=silent))
             except Exception as e:
                 if not silent:
-                    self.root.after(0, lambda: self._log(f"Error: {e}", "err"))
+                    self.root.after(0, lambda err=e: self._log(f"Error: {err}", "err"))
             finally:
                 self.root.after(0, lambda: self._load_btn.config(state="normal"))
         threading.Thread(target=_fetch, daemon=True).start()
 
-    def _set_collections(self, names, silent=False):
-        self._picker.load(names)
+    def _set_collections(self, entries, silent=False):
+        self._picker.load(entries)
         if not silent:
-            self._log(f"✓  {len(names)} collections loaded.", "ok")
+            self._log(f"✓  {len(entries)} collections loaded.", "ok")
         else:
-            self._log(f"✓  Auto-loaded {len(names)} Zotero collections.", "ok")
+            self._log(f"✓  Auto-loaded {len(entries)} Zotero collections.", "ok")
 
     def _try_autoload_collections(self):
         try:
@@ -2388,7 +2734,7 @@ class ZOAApp:
 
             cfg = load_config()
             prov = cfg.get('API_PROVIDER', 'gemini')
-            model = cfg.get('MODEL_NAME', 'gemini-3.5-flash')
+            model, _ = resolve_model_name(cfg.get('MODEL_NAME', DEFAULT_MODEL))
             full_pdf = cfg.get('FULL_PDF', 'True') == 'True'
             dup_mode = cfg.get('DUP_MODE', 'overwrite').capitalize()
             wiki = cfg.get('USE_WIKILINKS', 'True') == 'True'
@@ -2423,22 +2769,30 @@ class ZOAApp:
         except Exception:
             pass
 
-    def _update_active_info(self, item_text, phase_text, saved=None, skipped=None, total=None):
+    def _update_active_info(self, item_text, phase_text, saved=None, skipped=None, total=None, failed=None):
         try:
             self.active_item_lbl.config(text=item_text)
             self.active_phase_lbl.config(text=phase_text)
             if saved is not None and skipped is not None and total is not None:
-                remaining = max(0, total - (saved + skipped))
-                self.stats_counter_lbl.config(text=f"Saved: {saved}  |  Skipped: {skipped}  |  Remaining: {remaining}")
+                fail_n = failed or 0
+                remaining = max(0, total - (saved + skipped + fail_n))
+                fail_txt = f"  |  Failed: {fail_n}" if fail_n > 0 else ""
+                self.stats_counter_lbl.config(
+                    text=f"Saved: {saved}  |  Skipped: {skipped}{fail_txt}  |  Remaining: {remaining}"
+                )
             elif saved is not None and skipped is not None:
-                self.stats_counter_lbl.config(text=f"Saved: {saved}  |  Skipped: {skipped}")
+                fail_txt = f"  |  Failed: {failed}" if failed else ""
+                self.stats_counter_lbl.config(text=f"Saved: {saved}  |  Skipped: {skipped}{fail_txt}")
         except Exception:
             pass
 
-    def _update_stats(self, saved, skipped, total):
+    def _update_stats(self, saved, skipped, total, failed=0):
         try:
-            remaining = max(0, total - (saved + skipped))
-            self.stats_counter_lbl.config(text=f"Saved: {saved}  |  Skipped: {skipped}  |  Remaining: {remaining}")
+            remaining = max(0, total - (saved + skipped + failed))
+            fail_txt = f"  |  Failed: {failed}" if failed > 0 else ""
+            self.stats_counter_lbl.config(
+                text=f"Saved: {saved}  |  Skipped: {skipped}{fail_txt}  |  Remaining: {remaining}"
+            )
         except Exception:
             pass
 
@@ -2456,25 +2810,47 @@ class ZOAApp:
             self._log("Run:  pip install " + " ".join(missing), "err")
 
     def _log(self, msg, tag="info"):
-        self.log_box.config(state="normal")
-        self.log_box.insert("end", msg + "\n", tag)
-        self.log_box.see("end")
-        self.log_box.config(state="disabled")
+        if threading.current_thread() is not threading.main_thread():
+            try:
+                self.root.after(0, lambda m=msg, t=tag: self._log(m, t))
+            except tk.TclError:
+                pass
+            return
+        try:
+            self.log_box.config(state="normal")
+            self.log_box.insert("end", msg + "\n", tag)
+            self.log_box.see("end")
+            self.log_box.config(state="disabled")
+        except tk.TclError:
+            pass
 
     def _set_status(self, msg):
-        self.status_var.set(msg)
+        if threading.current_thread() is not threading.main_thread():
+            try:
+                self.root.after(0, lambda m=msg: self._set_status(m))
+            except tk.TclError:
+                pass
+            return
+        try:
+            self.status_var.set(msg)
+        except tk.TclError:
+            pass
 
     def _set_progress(self, current, total):
-        pct = int(current / total * 100) if total > 0 else 0
-        self.progress['value'] = pct
-        self.prog_count.config(text=f"{current} / {total}")
-        self.prog_label.config(text=f"{pct}%  complete")
+        try:
+            pct = int(current / total * 100) if total > 0 else 0
+            self.progress['value'] = pct
+            self.prog_count.config(text=f"{current} / {total}")
+            self.prog_label.config(text=f"{pct}%  complete")
+        except tk.TclError:
+            pass
 
     def _start_run(self):
         if check_and_import():
             self._log("Install missing packages first.", "err"); return
         use_all   = self.all_var.get()
         col_names = [] if use_all else self._picker.get_selected()
+        col_ids   = [] if use_all else self._picker.get_selected_ids()
         if not use_all and not col_names:
             self._log("Select at least one collection, or check Entire Library.", "err")
             return
@@ -2515,7 +2891,7 @@ class ZOAApp:
         self.run_btn.config(state="disabled")
         self.stop_btn.config(state="normal", fg=FG)
         self._set_status("Running…")
-        self._update_active_info("Initializing…", "Connecting to database and verifying paths…", 0, 0, 0)
+        self._update_active_info("Initializing…", "Connecting to database and verifying paths…", 0, 0, 0, 0)
         self.progress['value'] = 0
         self.prog_label.config(text="Starting…")
         self.prog_count.config(text="")
@@ -2532,13 +2908,13 @@ class ZOAApp:
             "deepseek": "DeepSeek"
         }
         prov_name = prov_map_rev.get(prov_code, "Google Gemini")
-        model_name = CONFIG.get('MODEL_NAME', 'gemini-3.5-flash')
+        model_name = CONFIG.get('MODEL_NAME', DEFAULT_MODEL)
 
         threading.Thread(
             target=self._run_pipeline,
             args=(col_names, pdf_path, obs_path, read_full,
                   limit, prov_name, model_name, dup_mode, use_wiki,
-                  use_recent, recent_days, keyword_count),
+                  use_recent, recent_days, keyword_count, col_ids),
             daemon=True).start()
 
     def _stop_run(self):
@@ -2548,7 +2924,8 @@ class ZOAApp:
         self.root.after(0, lambda: self.active_phase_lbl.config(text="Stop requested by user. Finishing current operation…"))
 
     def _run_pipeline(self, col_names, pdf_path, obs_path, read_full,
-                      limit, prov_name, active_model, dup_mode, use_wiki, use_recent, recent_days, keyword_count=5):
+                      limit, prov_name, active_model, dup_mode, use_wiki, use_recent, recent_days, keyword_count=5, col_ids=None):
+        db = None
         try:
             _cfg = load_config()
             active_provider = _cfg.get('API_PROVIDER', 'gemini')
@@ -2560,14 +2937,12 @@ class ZOAApp:
                 self._finish()
                 return
 
+            active_model, dep_notice = resolve_model_name(active_model)
+            if dep_notice:
+                self._log(f"⚠  {dep_notice}", "warn")
+
             self._log(f"Connecting to {prov_name} API…", "info")
-            if active_provider == 'gemini':
-                import google.generativeai as genai
-                genai.configure(api_key=active_key)
-                model = genai.GenerativeModel(active_model)
-                self._log(f"✓  {prov_name} (using {active_model}) connected.", "ok")
-            else:
-                self._log(f"✓  {prov_name} (using {active_model}) initialized.", "ok")
+            self._log(f"✓  {prov_name} (using {active_model}) initialized.", "ok")
 
             add_zotero_note = _cfg.get('ADD_ZOTERO_NOTE', 'False') == 'True'
             zotero_api_key  = _cfg.get('ZOTERO_API_KEY', '').strip()
@@ -2593,23 +2968,36 @@ class ZOAApp:
                 read_full = False
 
             self._log("Fetching items from Zotero DB…", "info")
-            if not col_names:
+            if not col_names and not col_ids:
                 self._log("  Mode: Entire Library", "info")
                 row_items = sqlite_get_items(db, col_ids=None, limit=limit)
             else:
                 self._log(f"  Mode: Collections — {col_names}", "info")
                 all_col_ids = []
-                for col_name in col_names:
-                    ids = sqlite_get_collection_ids(db, col_name)
-                    self._log(f"  '{col_name}' → {len(ids)} collection(s)", "info")
-                    all_col_ids.extend(ids)
-                row_items = sqlite_get_items(db, col_ids=all_col_ids, limit=limit)
+                if col_ids:
+                    for cid in col_ids:
+                        ids = sqlite_get_collection_tree_ids(db, cid)
+                        all_col_ids.extend(ids)
+                    all_col_ids = list(dict.fromkeys(all_col_ids))
+                    self._log(f"  Selected {len(col_ids)} collection(s) → {len(all_col_ids)} total (including subcollections)", "info")
+                else:
+                    for col_name in col_names:
+                        ids = sqlite_get_collection_ids(db, col_name)
+                        self._log(f"  '{col_name}' → {len(ids)} collection(s)", "info")
+                        all_col_ids.extend(ids)
+                    all_col_ids = list(dict.fromkeys(all_col_ids))
+                row_items = sqlite_get_items(db, col_ids=all_col_ids, limit=limit) if all_col_ids else []
 
             if use_recent and recent_days:
-                cutoff = datetime.utcnow() - timedelta(days=recent_days)
+                cutoff = datetime.now(timezone.utc) - timedelta(days=recent_days)
                 before = len(row_items)
-                row_items = [it for it in row_items
-                             if self._parse_date(it['dateAdded']) >= cutoff]
+                row_items = [
+                    it for it in row_items
+                    if max(
+                        self._parse_date(it.get('dateAdded', '')),
+                        self._parse_date(it.get('dateModified', '')),
+                    ) >= cutoff
+                ]
                 self._log(f"  Recent filter ({recent_days}d): {before} → {len(row_items)}", "ok")
 
             total = len(row_items)
@@ -2618,16 +3006,20 @@ class ZOAApp:
             self.root.after(0, lambda t=total: self._update_active_info(
                 f"Starting pipeline ({t} items)…",
                 "Initializing document scanner and checking output directories…",
-                0, 0, t
+                0, 0, t, 0
             ))
             if not os.path.exists(obs_path): os.makedirs(obs_path)
-            success = skip_count = 0
+            success = skip_count = fail_count = 0
+
+            use_custom_prompt = _cfg.get('CUSTOM_PROMPT', 'False') == 'True'
+            raw_template = load_prompt_template() if use_custom_prompt else DEFAULT_PROMPT_TEMPLATE
 
             for idx, row in enumerate(row_items, 1):
                 if not self.running: break
-                item_id   = row['itemID']
-                item_key  = row['key']
-                date_added = row['dateAdded'] or ''
+                item_id       = row['itemID']
+                item_key      = row['key']
+                date_added    = row.get('dateAdded') or ''
+                date_modified = row.get('dateModified') or ''
 
                 fields       = sqlite_get_item_data(db, item_id)
                 creators_raw = sqlite_get_creators(db, item_id)
@@ -2658,7 +3050,7 @@ class ZOAApp:
                 year   = year_m.group(0) if year_m else 'NoYear'
                 
                 # Dynamic filename formatting based on preferences
-                fmt = CONFIG.get('FILENAME_FMT', 'default')
+                fmt = _cfg.get('FILENAME_FMT', 'default')
                 if fmt == 'title':
                     filename = clean_filename(f"{title}.md")
                 elif fmt == 'year_author_title':
@@ -2676,16 +3068,16 @@ class ZOAApp:
 
                 title_clean = (title[:55] + "…") if len(title) > 58 else title
                 item_display = f"{author_for_file} ({year}) — \"{title_clean}\""
-                self.root.after(0, lambda d=item_display, i=idx, t=total, s=success, k=skip_count:
-                    self._update_active_info(f"[{i}/{t}] {d}", "Scanning local storage for PDF…", s, k, t))
+                self.root.after(0, lambda d=item_display, i=idx, t=total, s=success, k=skip_count, f=fail_count:
+                    self._update_active_info(f"[{i}/{t}] {d}", "Scanning local storage for PDF…", s, k, t, f))
 
                 # Check for empty abstract skip setting
-                if CONFIG.get('SKIP_EMPTY_ABS', 'False') == 'True' and not abstract.strip():
+                if _cfg.get('SKIP_EMPTY_ABS', 'False') == 'True' and not abstract.strip():
                     self._log(f"{pg}  skip (empty abstract)  {title}", "skip")
                     skip_count += 1
-                    self.root.after(0, lambda i=idx, s=success, k=skip_count, t=total: (
+                    self.root.after(0, lambda i=idx, s=success, k=skip_count, f=fail_count, t=total: (
                         self._set_progress(i, t),
-                        self._update_stats(s, k, t)
+                        self._update_stats(s, k, t, f)
                     ))
                     continue
 
@@ -2693,38 +3085,43 @@ class ZOAApp:
                     if dup_mode == "skip":
                         self._log(f"{pg}  skip  {filename}", "skip")
                         skip_count += 1
-                        self.root.after(0, lambda i=idx, s=success, k=skip_count, t=total: (
+                        self.root.after(0, lambda i=idx, s=success, k=skip_count, f=fail_count, t=total: (
                             self._set_progress(i, t),
-                            self._update_stats(s, k, t)
+                            self._update_stats(s, k, t, f)
                         ))
                         continue
                     elif dup_mode == "update":
-                        mtime = datetime.fromtimestamp(os.path.getmtime(full_path))
-                        if self._parse_date(date_added) <= mtime:
+                        mtime = datetime.fromtimestamp(os.path.getmtime(full_path), tz=timezone.utc)
+                        item_ts = max(self._parse_date(date_added), self._parse_date(date_modified))
+                        if item_ts <= mtime:
                             self._log(f"{pg}  up-to-date  {filename}", "skip")
                             skip_count += 1
-                            self.root.after(0, lambda i=idx, s=success, k=skip_count, t=total: (
+                            self.root.after(0, lambda i=idx, s=success, k=skip_count, f=fail_count, t=total: (
                                 self._set_progress(i, t),
-                                self._update_stats(s, k, t)
+                                self._update_stats(s, k, t, f)
                             ))
                             continue
                         else:
                             self._log(f"{pg}  updating  {filename}", "warn")
+                    elif dup_mode == "merge":
+                        self._log(f"{pg}  merge  {filename}", "info")
 
                 self._log(f"{pg}  →  {filename}", "info")
                 self._set_status(f"{pg} Processing…")
 
                 has_pdf = False; content_source = "abstract"; final_text = abstract
-                if read_full and pdf_index:
-                    matched = find_best_pdf_match(fields, creators_raw, pdf_index)
+                if read_full:
+                    matched = sqlite_get_attachment_pdf(db, item_id, pdf_path)
+                    if not matched and pdf_index:
+                        matched = find_best_pdf_match(fields, creators_raw, pdf_index)
                     if matched:
                         try:
                             fn_base = os.path.basename(matched)
-                            self.root.after(0, lambda d=item_display, i=idx, t=total, fn=fn_base, s=success, k=skip_count:
-                                self._update_active_info(f"[{i}/{t}] {d}", f"Extracting PDF text from {fn}…", s, k, t))
+                            self.root.after(0, lambda d=item_display, i=idx, t=total, fn=fn_base, s=success, k=skip_count, f=fail_count:
+                                self._update_active_info(f"[{i}/{t}] {d}", f"Extracting PDF text from {fn}…", s, k, t, f))
                             from pypdf import PdfReader
                             reader = PdfReader(matched)
-                            max_pages_cfg = CONFIG.get('PDF_MAX_PAGES', '30')
+                            max_pages_cfg = _cfg.get('PDF_MAX_PAGES', '30')
                             try:
                                 max_pages = int(max_pages_cfg)
                                 if max_pages <= 0: max_pages = 30
@@ -2744,16 +3141,11 @@ class ZOAApp:
                 if not final_text or not final_text.strip():
                     self._log("       ✗  No abstract or PDF text content. Skipping.", "warn")
                     skip_count += 1
-                    self.root.after(0, lambda i=idx, s=success, k=skip_count, t=total: (
+                    self.root.after(0, lambda i=idx, s=success, k=skip_count, f=fail_count, t=total: (
                         self._set_progress(i, t),
-                        self._update_stats(s, k, t)
+                        self._update_stats(s, k, t, f)
                     ))
                     continue
-
-                try:
-                    raw_template = self.prompt_text_box.get("1.0", "end-1c").strip()
-                except:
-                    raw_template = load_prompt_template()
 
                 try:
                     prompt = raw_template.format(
@@ -2770,13 +3162,14 @@ class ZOAApp:
                         keyword_count=keyword_count,
                         text=final_text[:50000]
                     )
-                self.root.after(0, lambda d=item_display, i=idx, t=total, p=prov_name, m=active_model, s=success, k=skip_count:
-                    self._update_active_info(f"[{i}/{t}] {d}", f"Generating AI summary via {p} ({m})…", s, k, t))
+                self.root.after(0, lambda d=item_display, i=idx, t=total, p=prov_name, m=active_model, s=success, k=skip_count, f=fail_count:
+                    self._update_active_info(f"[{i}/{t}] {d}", f"Generating AI summary via {p} ({m})…", s, k, t, f))
                 summary_text = None
+                summary_err = None
                 for attempt in range(2):
                     try:
                         if active_provider == 'gemini':
-                            summary_text = model.generate_content(prompt).text
+                            summary_text = call_gemini_api(active_key, active_model, prompt)
                         elif active_provider == 'claude':
                             summary_text = call_claude_api(active_key, active_model, prompt)
                         elif active_provider in ('openai', 'deepseek'):
@@ -2784,11 +3177,19 @@ class ZOAApp:
                             summary_text = call_openai_compatible_api(url, active_key, active_model, prompt)
                         break
                     except Exception as e:
+                        summary_err = e
                         if attempt == 0:
                             self._log(f"       ⚠  Error: {e}. Retrying in 5s…", "warn")
                             time.sleep(5)
-                        else:
-                            summary_text = f"Summary Failed: {e}"
+
+                if not summary_text:
+                    self._log(f"       ✗  Summary failed: {summary_err}", "err")
+                    fail_count += 1
+                    self.root.after(0, lambda i=idx, s=success, k=skip_count, f=fail_count, t=total: (
+                        self._set_progress(i, t),
+                        self._update_stats(s, k, t, f)
+                    ))
+                    continue
 
                 if use_wiki:
                     kws          = extract_keywords_from_summary(summary_text)
@@ -2831,15 +3232,31 @@ zotero_link: {zotero_link}
 ## Original Abstract
 {sanitize_abstract(abstract)}
 """
-                self.root.after(0, lambda d=item_display, i=idx, t=total, s=success, k=skip_count:
-                    self._update_active_info(f"[{i}/{t}] {d}", "Saving note to Obsidian vault…", s, k, t))
-                with open(full_path, 'w', encoding='utf-8') as f:
-                    f.write(md_content)
+                self.root.after(0, lambda d=item_display, i=idx, t=total, s=success, k=skip_count, f=fail_count:
+                    self._update_active_info(f"[{i}/{t}] {d}", "Saving note to Obsidian vault…", s, k, t, f))
+                if dup_mode == "merge" and os.path.exists(full_path):
+                    with open(full_path, 'r', encoding='utf-8') as f:
+                        existing_content = f.read()
+                    if existing_content.strip():
+                        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+                        merged_section = (
+                            f"\n\n---\n\n"
+                            f"## AI Summary ({content_source}) — Updated {timestamp} ({active_model})\n"
+                            f"{summary_text}\n"
+                        )
+                        with open(full_path, 'w', encoding='utf-8') as f:
+                            f.write(existing_content.rstrip() + merged_section)
+                    else:
+                        with open(full_path, 'w', encoding='utf-8') as f:
+                            f.write(md_content)
+                else:
+                    with open(full_path, 'w', encoding='utf-8') as f:
+                        f.write(md_content)
                 self._log("       ✓  Saved.", "ok")
 
                 if add_zotero_note and zotero_api_key and item_key:
-                    self.root.after(0, lambda d=item_display, i=idx, t=total, s=success, k=skip_count:
-                        self._update_active_info(f"[{i}/{t}] {d}", "Syncing child note via Zotero Web API…", s, k, t))
+                    self.root.after(0, lambda d=item_display, i=idx, t=total, s=success, k=skip_count, f=fail_count:
+                        self._update_active_info(f"[{i}/{t}] {d}", "Syncing child note via Zotero Web API…", s, k, t, f))
                     clean_summary = re.sub(r'\[\[(.*?)\]\]', r'\1', summary_text)
                     note_body = markdown_to_zotero_html(clean_summary)
                     note_html = f"<h2>AI Summary ({content_source})</h2>\n" + note_body
@@ -2850,28 +3267,42 @@ zotero_link: {zotero_link}
                         self._log(f"       ⚠  Zotero note error: {msg}", "warn")
 
                 success += 1
-                self.root.after(0, lambda i=idx, s=success, k=skip_count, t=total: (
+                self.root.after(0, lambda i=idx, s=success, k=skip_count, f=fail_count, t=total: (
                     self._set_progress(i, t),
-                    self._update_stats(s, k, t)
+                    self._update_stats(s, k, t, f)
                 ))
                 time.sleep(1)
 
-            self._log("\n" + "─" * 50, "ok")
-            self._log(f"Done.  {success} saved  |  {skip_count} skipped.", "done")
+            stopped = not self.running
+            processed = success + skip_count + fail_count
+            self._log("\n" + "─" * 50, "warn" if stopped else "ok")
+            fail_log = f"  |  {fail_count} failed" if fail_count > 0 else ""
+            if stopped:
+                self._log(f"Stopped by user.  {success} saved  |  {skip_count} skipped{fail_log}.", "warn")
+            else:
+                self._log(f"Done.  {success} saved  |  {skip_count} skipped{fail_log}.", "done")
             if add_zotero_note and zotero_api_key and success > 0:
                 self._log("ℹ  Zotero Note Sync Notice:", "ok")
                 self._log("   • Summaries were safely uploaded to Zotero Cloud via Web API.", "info")
                 self._log("   • In Zotero Desktop, press Ctrl+Shift+S (or click the green Sync icon) to view them.", "info")
                 self._log("   • If sync takes long or notes do not appear immediately, please restart Zotero.", "warn")
-            self._set_status(f"Done — {success} processed, {skip_count} skipped.")
-            self.root.after(0, lambda: self._set_progress(total, total))
-            phase_msg = (
-                f"Completed: {success} saved. Sync Zotero (Ctrl+Shift+S) or restart Zotero if slow."
-                if (add_zotero_note and zotero_api_key and success > 0)
-                else f"Completed: {success} saved, {skip_count} skipped."
-            )
-            self.root.after(0, lambda s=success, k=skip_count, t=total, m=phase_msg:
-                self._update_active_info("Processing Complete", m, s, k, t))
+            fail_stat = f", {fail_count} failed" if fail_count > 0 else ""
+            if stopped:
+                self._set_status(f"Stopped — {success} saved, {skip_count} skipped{fail_stat}.")
+                self.root.after(0, lambda p=processed, t=total: self._set_progress(p, t))
+                phase_msg = f"Stopped after {processed}/{total}: {success} saved, {skip_count} skipped{fail_stat}."
+                self.root.after(0, lambda s=success, k=skip_count, f=fail_count, t=total, m=phase_msg:
+                    self._update_active_info("Processing Stopped", m, s, k, t, f))
+            else:
+                self._set_status(f"Done — {success} processed, {skip_count} skipped{fail_stat}.")
+                self.root.after(0, lambda: self._set_progress(total, total))
+                phase_msg = (
+                    f"Completed: {success} saved. Sync Zotero (Ctrl+Shift+S) or restart Zotero if slow."
+                    if (add_zotero_note and zotero_api_key and success > 0)
+                    else f"Completed: {success} saved, {skip_count} skipped{fail_stat}."
+                )
+                self.root.after(0, lambda s=success, k=skip_count, f=fail_count, t=total, m=phase_msg:
+                    self._update_active_info("Processing Complete", m, s, k, t, f))
 
         except Exception as e:
             import traceback
@@ -2879,18 +3310,31 @@ zotero_link: {zotero_link}
             self._log(traceback.format_exc(), "err")
             self._set_status("Error.")
         finally:
-            try: db.close()
-            except: pass
+            try:
+                if db is not None:
+                    db.close()
+            except:
+                pass
             self._finish()
 
     def _parse_date(self, s):
-        try:    return datetime.strptime(s[:19], "%Y-%m-%dT%H:%M:%S")
-        except: return datetime.min
+        if not s:
+            return datetime.min.replace(tzinfo=timezone.utc)
+        s_clean = re.sub(r'[+-]\d{2}:?\d{2}$', '', str(s).strip()).rstrip('Z').split('.', 1)[0]
+        for fmt, length in (("%Y-%m-%d %H:%M:%S", 19), ("%Y-%m-%dT%H:%M:%S", 19), ("%Y-%m-%d", 10)):
+            try:
+                return datetime.strptime(s_clean[:length], fmt).replace(tzinfo=timezone.utc)
+            except Exception:
+                continue
+        return datetime.min.replace(tzinfo=timezone.utc)
 
     def _finish(self):
         self.running = False
-        self.root.after(0, lambda: self.run_btn.config(state="normal"))
-        self.root.after(0, lambda: self.stop_btn.config(state="disabled", fg=FG_LIGHT))
+        try:
+            self.root.after(0, lambda: self.run_btn.config(state="normal"))
+            self.root.after(0, lambda: self.stop_btn.config(state="disabled", fg=FG_LIGHT))
+        except tk.TclError:
+            pass
 
 
 # ─────────────────────────────────────────────
@@ -2932,7 +3376,7 @@ class SetupWizard(tk.Toplevel):
             "field": "ZOTERO_DB",
             "label": "Zotero DB Path  (zotero.sqlite)",
             "placeholder": "Auto-detect  (leave blank for default)",
-            "browse": False,
+            "browse": "file",
             "required": False,
         },
         {
@@ -2948,8 +3392,9 @@ class SetupWizard(tk.Toplevel):
         },
     ]
 
-    def __init__(self, parent):
+    def __init__(self, parent, is_initial: bool = True):
         super().__init__(parent)
+        self._is_initial = is_initial
         self.title("Setup — ZOA (Zotero-Obsidian-AI Summary)")
         self.geometry("560x640")
         apply_window_icon(self)
@@ -3231,7 +3676,16 @@ class SetupWizard(tk.Toplevel):
 
     def _browse(self, field):
         cur = self._values[field].get()
-        path = filedialog.askdirectory(initialdir=cur or os.path.expanduser("~"))
+        step_cfg = next((s for s in self.STEPS if s.get("field") == field), {})
+        if step_cfg.get("browse") == "file":
+            initial_dir = str(Path(cur).parent) if cur and os.path.exists(cur) else os.path.expanduser("~")
+            path = filedialog.askopenfilename(
+                initialdir=initial_dir,
+                filetypes=[("SQLite Database", "*.sqlite"), ("All Files", "*.*")],
+                parent=self,
+            )
+        else:
+            path = filedialog.askdirectory(initialdir=cur or os.path.expanduser("~"), parent=self)
         if path:
             self._values[field].set(path)
             self._saved_data[field] = path
@@ -3286,16 +3740,15 @@ class SetupWizard(tk.Toplevel):
         # Start from the existing config so we preserve all defaults (LIMIT, DUP_MODE, etc.)
         cfg = load_config()
 
-        # Overlay with values entered in the wizard
+        # Overlay with values entered in the wizard (including intentional clears)
         for field, v in self._saved_data.items():
             if field == "API_PROVIDER":
                 continue
-            if v:  # only overwrite if the user provided a value
-                cfg[field] = v
+            cfg[field] = v
 
         cfg["API_PROVIDER"] = self._saved_data["API_PROVIDER"]
 
-        # Set the middle-power model for the chosen provider as default
+        # Validate or set the default model for the chosen provider
         provider_display = {
             "gemini": "Google Gemini",
             "claude": "Anthropic Claude",
@@ -3304,22 +3757,12 @@ class SetupWizard(tk.Toplevel):
         }
         prov_name_display = provider_display.get(cfg["API_PROVIDER"], "Google Gemini")
         prov_models = PROVIDER_MODELS.get(prov_name_display, [])
-        mid_idx = len(prov_models) // 2 if prov_models else 0
-        middle_model = prov_models[mid_idx] if prov_models else "gemini-3.5-flash"
-        
-        has_custom_model = False
-        env_path = get_app_dir() / '.env'
-        if env_path.exists():
-            try:
-                with open(env_path, 'r', encoding='utf-8') as f:
-                    content = f.read()
-                    if "MODEL_NAME=" in content:
-                        has_custom_model = True
-            except:
-                pass
-
-        if not has_custom_model:
-            cfg["MODEL_NAME"] = middle_model
+        default_model = PROVIDER_DEFAULT_MODELS.get(
+            prov_name_display,
+            prov_models[len(prov_models) // 2] if prov_models else DEFAULT_MODEL,
+        )
+        if not cfg.get("MODEL_NAME") or cfg.get("MODEL_NAME") not in prov_models:
+            cfg["MODEL_NAME"] = default_model
 
         save_config(cfg)
         self._ok = True
@@ -3328,11 +3771,15 @@ class SetupWizard(tk.Toplevel):
 
     def _on_close(self):
         if not self._ok:
-            if messagebox.askyesno("Exit Setup",
-                "Setup is not complete.\nExit the application?",
-                parent=self):
-                self.master.destroy()
-                sys.exit(0)
+            if self._is_initial:
+                if messagebox.askyesno("Exit Setup",
+                    "Setup is not complete.\nExit the application?",
+                    parent=self):
+                    self.master.destroy()
+                    sys.exit(0)
+            else:
+                self.grab_release()
+                self.destroy()
 
 
 # ─────────────────────────────────────────────
@@ -3375,7 +3822,7 @@ if __name__ == "__main__":
         PDF_PATH     = CONFIG.get('PDF_PATH', '')
         OBS_PATH     = CONFIG.get('OBS_PATH', '')
         ZOTERO_DB    = CONFIG.get('ZOTERO_DB', '')
-        MODEL_NAME   = CONFIG.get('MODEL_NAME', 'gemini-3.5-flash')
+        MODEL_NAME   = CONFIG.get('MODEL_NAME', DEFAULT_MODEL)
 
     root.deiconify()         # show main window
     ZOAApp(root)
