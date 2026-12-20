@@ -41,3 +41,4 @@ ENV/
 # (Note: Excluding image/ from Git tracking, except for logo.png needed for macOS build)
 image/
 !image/logo.png
+zoa-usage.sqlite*

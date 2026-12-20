@@ -1,4 +1,35 @@
-# ZOA (Zotero-Obsidian-AI Summary) v1.0.4
+# ZOA (Zotero-Obsidian-AI Summary) v1.2.2
+
+### v1.2.2 · Zotero libraries and models
+
+In the **Zotero** pane, click an arrow to expand a branch and click a name to select or deselect it. **Ctrl+F** searches the tree. **Esc** clears the filter without changing your selection. Hover over a name to see its full path.
+
+- Selecting a folder includes its subcollections. Papers in multiple selected folders are processed once.
+- Selecting **My Library** or a group name includes unfiled papers from that library. **All libraries** includes personal and group libraries.
+- Choose **gemini-helium** in **Settings → Google Gemini → Model Name**. Existing selections are preserved. The deprecated Argon ID maps to Carbon. Check the model’s rates and budget in **API usage** when changing models.
+
+Check the scope and destination on the right, then choose **Run summary**. Follow progress and timestamped messages in **Activity**.
+
+![ZOA workspace with sample data](docs/workspace.png)
+
+### v1.2.0 · Usage and budget
+
+Choose **API usage** to view monthly request and token counts in UTC. Set input and output USD per million tokens for the selected provider and model. Leave the run budget at zero to disable budget checks. Existing profiles start with prices unset. Only new requests are priced.
+
+- The preflight uses UTF-8 bytes plus 128 for input and 4,000 output tokens. This is an estimate. Your provider may charge differently for reasoning, caching, context length or retries.
+- With a budget enabled, an attempt without usage information stops further calls. The local `zoa-usage.sqlite` stores settings, counts, status and estimates. It excludes paper contents, titles and credentials.
+- Run `ZOA.bat` or `python zoa.py`. Keep `zoa_usage.py` beside `zoa.py`.
+- The reader accepts local PDF files up to 80 MB. Multiple attachments fall back to the abstract. Filename fallback requires author, year and complete title in that order. Partial PDF coverage is labeled.
+- Existing Zotero summaries are preserved even when local notes are merged or replaced. Check upload errors in the log. Skip does not retry failed uploads.
+- Requests set a 4,000-token output limit. The ledger distinguishes explicit request rejection from failures with unknown usage. Verify charges with your provider.
+
+### v1.1 safeguards
+
+- New configurations default to Skip. Existing preferences remain unchanged. Filename collisions use an item-key suffix for unrelated notes.
+- Overwrite and Merge save a copy in `.zoa-backups`. Overwrite still replaces the whole note. Use Skip or Merge for personal annotations. Edits made during analysis block the save.
+- Filename fallback requires a unique author, year and full title match. Ambiguous matches fall back to the abstract.
+- Each run binds credentials to one provider. Group papers skip personal uploads. Existing tagged AI summaries are kept. Uploads stop if the duplicate check fails.
+- Run `python zoa.py` from source. Run `python -m unittest discover -s tests -v` for the offline checks. Release binaries have not been rebuilt.
 
 <p align="center" bgcolor="white">
    <img width="2000" height="1990" alt="zoa icon github readme" src="https://github.com/user-attachments/assets/9b49e4ac-c1cb-44a3-b82c-45a38fde4398" />
